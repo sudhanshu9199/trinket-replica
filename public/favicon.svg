@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <defs>
+    <linearGradient id="grad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#10b981"/>
+      <stop offset="50%" stop-color="#14b8a6"/>
+      <stop offset="100%" stop-color="#06b6d4"/>
+    </linearGradient>
+  </defs>
+  <circle cx="50" cy="50" r="48" fill="#0f172a"/>
+  <!-- Turtle Body -->
+  <ellipse cx="50" cy="52" rx="26" ry="22" fill="url(#grad)"/>
+  <!-- Turtle Head -->
+  <circle cx="50" cy="22" r="12" fill="#34d399"/>
+  <!-- Eyes -->
+  <circle cx="45" cy="18" r="2.5" fill="#0f172a"/>
+  <circle cx="55" cy="18" r="2.5" fill="#0f172a"/>
+  <!-- Flippers -->
+  <ellipse cx="24" cy="38" rx="10" ry="6" fill="#34d399" transform="rotate(-30 24 38)"/>
+  <ellipse cx="76" cy="38" rx="10" ry="6" fill="#34d399" transform="rotate(30 76 38)"/>
+  <ellipse cx="28" cy="68" rx="8" ry="5" fill="#34d399" transform="rotate(30 28 68)"/>
+  <ellipse cx="72" cy="68" rx="8" ry="5" fill="#34d399" transform="rotate(-30 72 68)"/>
+  <!-- Shell Pattern -->
+  <polygon points="50,40 60,48 56,60 44,60 40,48" fill="#065f46" opacity="0.4"/>
+</svg>
