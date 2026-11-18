@@ -158,6 +158,7 @@ export function App() {
     setIsRunning(false);
     if (!res.success) {
       setError(res.error);
+      setIsConsoleOpen(true);
       if (res.errorLine) setHighlightLine(res.errorLine);
       sounds.playError();
     } else {
@@ -185,7 +186,12 @@ export function App() {
       } catch (err: any) {
         setIsRunning(false);
         setError(err.message || 'Execution error');
+        setIsConsoleOpen(true);
         sounds.playError();
+        const lineMatch = (err.message || '').match(/line (\d+)/i);
+        if (lineMatch) {
+          setHighlightLine(parseInt(lineMatch[1], 10));
+        }
       }
     } else {
       runSkulptCode(code);

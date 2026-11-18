@@ -13,6 +13,15 @@ export interface TurtleState {
   speed: number; // 0 to 10
 }
 
+export interface StampItem {
+  x: number;
+  y: number;
+  heading: number;
+  color: string;
+  shape: TurtleShape;
+  size?: number;
+}
+
 export interface TurtleCommand {
   id: number;
   type: 
@@ -24,9 +33,11 @@ export interface TurtleCommand {
     | 'setx' 
     | 'sety' 
     | 'setheading'
+    | 'home'
     | 'circle' 
     | 'dot' 
     | 'stamp'
+    | 'write'
     | 'penup' 
     | 'pendown' 
     | 'pencolor' 

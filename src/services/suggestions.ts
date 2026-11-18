@@ -187,6 +187,22 @@ export const TURTLE_DOCS: TurtleDoc[] = [
     description: 'Clears all drawings and moves the turtle back to (0, 0) facing East.',
     example: 't.reset()',
     category: 'Control'
+  },
+  {
+    name: 'home',
+    signature: 'home()',
+    snippet: 'home()',
+    description: 'Moves the turtle back to origin (0, 0) facing East.',
+    example: 't.home()',
+    category: 'Movement'
+  },
+  {
+    name: 'write',
+    signature: 'write(arg)',
+    snippet: 'write("${1:Hello}")',
+    description: 'Writes text at current turtle position.',
+    example: 't.write("Hello World")',
+    category: 'Shapes'
   }
 ];
 
@@ -311,11 +327,12 @@ export function analyzePythonSyntax(code: string): SyntaxDiagnostic[] {
   const lines = code.split('\n');
 
   let hasImport = false;
+  let hasTurtleInit = false;
   let openBrackets = 0;
   let inFill = false;
 
   const validTurtleMethods = new Set(TURTLE_DOCS.map(d => d.name).concat([
-    'fd', 'bk', 'rt', 'lt', 'setpos', 'setheading', 'width', 'up', 'down', 'ht', 'st'
+    'fd', 'bk', 'rt', 'lt', 'setpos', 'setheading', 'width', 'up', 'down', 'ht', 'st', 'home', 'write'
   ]));
 
   lines.forEach((lineText, idx) => {
@@ -327,6 +344,23 @@ export function analyzePythonSyntax(code: string): SyntaxDiagnostic[] {
 
     if (trimmed.includes('import turtle') || trimmed.includes('from turtle import')) {
       hasImport = true;
+    }
+
+    if (trimmed.match(/([a-zA-Z_][a-zA-Z0-9_]*)\s*=\s*(?:turtle\.)?(?:Turtle|Pen)\(\)/)) {
+      hasTurtleInit = true;
+    }
+
+    // Check if code uses t.<method> without initializing t
+    if (trimmed.match(/\bt\.[a-zA-Z_0-9]+/)) {
+      if (!hasTurtleInit) {
+        diagnostics.push({
+          line: lineNum,
+          message: 'Variable "t" is not defined. Create it with "t = turtle.Turtle()".',
+          severity: 'error',
+          suggestion: 'Add "t = turtle.Turtle()" after "import turtle".',
+          replacement: 't = turtle.Turtle()\n' + lineText
+        });
+      }
     }
 
     // Bare "turtle" check
