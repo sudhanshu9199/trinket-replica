@@ -40,6 +40,8 @@ export interface TurtleCommand {
     | 'speed'
     | 'shape'
     | 'bgcolor'
+    | 'hideturtle'
+    | 'showturtle'
     | 'print';
   args: any[];
   line: number;

@@ -329,6 +329,17 @@ export function analyzePythonSyntax(code: string): SyntaxDiagnostic[] {
       hasImport = true;
     }
 
+    // Bare "turtle" check
+    if (trimmed === 'turtle' || trimmed === 'turtle;') {
+      diagnostics.push({
+        line: lineNum,
+        message: 'Bare "turtle" statement: did you mean "import turtle"?',
+        severity: 'error',
+        suggestion: 'Change "turtle" to "import turtle"',
+        replacement: lineText.replace(/\bturtle\b;?/, 'import turtle')
+      });
+    }
+
     // 1. Missing Colon check for keywords
     const controlKeywords = ['for ', 'while ', 'def ', 'if ', 'elif ', 'else'];
     for (const kw of controlKeywords) {

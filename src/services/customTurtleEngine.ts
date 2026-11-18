@@ -110,13 +110,15 @@ export class CustomTurtleEngine {
     }
   }
 
-  // Parses Python turtle code into an executable command queue
+  // Parses Python turtle code into an executable command queue with strict syntax checks
   public parsePythonCode(code: string): TurtleCommand[] {
     const commands: TurtleCommand[] = [];
     const lines = code.split('\n');
 
     let cmdId = 0;
     const variables: Record<string, any> = {};
+    let hasImport = false;
+    const turtleVarNames = new Set<string>(['t', 'turtle']);
 
     // Helper to evaluate simple expressions like (i * 3 + 5), colors[i % 6], etc.
     const evalExpr = (expr: string, context: Record<string, any>): any => {
@@ -151,7 +153,6 @@ export class CustomTurtleEngine {
 
       // Safe arithmetic evaluation for standard loops
       try {
-        // Replace known variables
         let sanitized = trimmed;
         for (const [k, v] of Object.entries({ ...variables, ...context })) {
           if (typeof v === 'number') {
@@ -159,7 +160,6 @@ export class CustomTurtleEngine {
             sanitized = sanitized.replace(regex, String(v));
           }
         }
-        // Only allow safe math characters
         if (/^[0-9+\-*/%().\s]+$/.test(sanitized)) {
           // eslint-disable-next-line no-eval
           return Function(`'use strict'; return (${sanitized})`)();
@@ -176,40 +176,77 @@ export class CustomTurtleEngine {
       let i = lineIdx;
       while (i < lines.length) {
         const rawLine = lines[i];
-        const trimmed = rawLine.trim();
+        const lineNum = i + 1;
+        // Strip comments and trailing semicolons
+        const clean = rawLine.replace(/#.*$/, '').replace(/;+\s*$/, '').trim();
         const currentIndent = rawLine.search(/\S/);
 
-        if (!trimmed || trimmed.startsWith('#')) {
+        if (!clean) {
           i++;
           continue;
         }
 
-        // Color list assignment: colors = ["#ff0055", "#00f0ff", ...]
-        const listMatch = trimmed.match(/^([a-zA-Z_][a-zA-Z0-9_]*)\s*=\s*\[(.*)\]$/);
+        // 1. Check Python imports
+        if (
+          clean.startsWith('import turtle') ||
+          clean.startsWith('from turtle import') ||
+          clean.startsWith('import turtle as')
+        ) {
+          hasImport = true;
+          const asMatch = clean.match(/import turtle as\s+([a-zA-Z_][a-zA-Z0-9_]*)/);
+          if (asMatch) {
+            turtleVarNames.add(asMatch[1]);
+          }
+          i++;
+          continue;
+        }
+
+        // 2. Strict Python check: if user typed bare "turtle" instead of "import turtle"
+        if (clean === 'turtle') {
+          if (!hasImport) {
+            throw new Error(`NameError on line ${lineNum}: name 'turtle' is not defined. Did you mean 'import turtle'?`);
+          }
+          i++;
+          continue;
+        }
+
+        // 3. Turtle instantiation: t = turtle.Turtle()
+        const turtleInitMatch = clean.match(/^([a-zA-Z_][a-zA-Z0-9_]*)\s*=\s*turtle\.Turtle\(\)$/);
+        if (turtleInitMatch) {
+          if (!hasImport) {
+            throw new Error(`NameError on line ${lineNum}: name 'turtle' is not defined. You must 'import turtle' first!`);
+          }
+          turtleVarNames.add(turtleInitMatch[1]);
+          i++;
+          continue;
+        }
+
+        // 4. Color list assignment: colors = ["#ff0055", "#00f0ff", ...]
+        const listMatch = clean.match(/^([a-zA-Z_][a-zA-Z0-9_]*)\s*=\s*\[(.*)\]$/);
         if (listMatch) {
           const varName = listMatch[1];
           const elements = listMatch[2].split(',').map(s => {
-            const clean = s.trim();
-            if ((clean.startsWith('"') && clean.endsWith('"')) || (clean.startsWith("'") && clean.endsWith("'"))) {
-              return clean.slice(1, -1);
+            const item = s.trim();
+            if ((item.startsWith('"') && item.endsWith('"')) || (item.startsWith("'") && item.endsWith("'"))) {
+              return item.slice(1, -1);
             }
-            return clean;
+            return item;
           });
           variables[varName] = elements;
           i++;
           continue;
         }
 
-        // Variable assignment: size = 100
-        const varMatch = trimmed.match(/^([a-zA-Z_][a-zA-Z0-9_]*)\s*=\s*(.+)$/);
-        if (varMatch && !trimmed.startsWith('for ') && !trimmed.startsWith('def ') && !trimmed.includes('(')) {
+        // 5. Variable assignment: size = 100
+        const varMatch = clean.match(/^([a-zA-Z_][a-zA-Z0-9_]*)\s*=\s*(.+)$/);
+        if (varMatch && !clean.startsWith('for ') && !clean.startsWith('def ') && !clean.includes('(')) {
           variables[varMatch[1]] = evalExpr(varMatch[2], parentContext);
           i++;
           continue;
         }
 
-        // For loop parsing: for i in range(4): or for _ in range(36):
-        const forMatch = trimmed.match(/^for\s+([a-zA-Z_][a-zA-Z0-9_]*)\s+in\s+range\(([^)]+)\):$/);
+        // 6. For loop parsing: for i in range(4): or for _ in range(36):
+        const forMatch = clean.match(/^for\s+([a-zA-Z_][a-zA-Z0-9_]*)\s+in\s+range\(([^)]+)\):$/);
         if (forMatch) {
           const loopVar = forMatch[1];
           const rangeArgs = forMatch[2].split(',').map(s => Number(evalExpr(s, parentContext)));
@@ -228,20 +265,19 @@ export class CustomTurtleEngine {
             step = rangeArgs[2];
           }
 
-          // Safety bounds to prevent runaway browser freezes
           end = Math.min(end, 200);
 
           // Find loop body lines
           const bodyLinesStart = i + 1;
           let bodyLinesEnd = bodyLinesStart;
           while (bodyLinesEnd < lines.length) {
-            const bodyLine = lines[bodyLinesEnd];
-            const bodyTrimmed = bodyLine.trim();
-            if (!bodyTrimmed || bodyTrimmed.startsWith('#')) {
+            const bodyRaw = lines[bodyLinesEnd];
+            const bodyClean = bodyRaw.replace(/#.*$/, '').trim();
+            if (!bodyClean) {
               bodyLinesEnd++;
               continue;
             }
-            const bodyIndent = bodyLine.search(/\S/);
+            const bodyIndent = bodyRaw.search(/\S/);
             if (bodyIndent <= currentIndent) {
               break;
             }
@@ -254,8 +290,8 @@ export class CustomTurtleEngine {
             let subLine = bodyLinesStart;
             while (subLine < bodyLinesEnd) {
               const bodyRaw = lines[subLine];
-              const bodyT = bodyRaw.trim();
-              if (bodyT && !bodyT.startsWith('#')) {
+              const bodyClean = bodyRaw.replace(/#.*$/, '').replace(/;+\s*$/, '').trim();
+              if (bodyClean) {
                 parseSingleLine(bodyRaw, subLine + 1, iterContext);
               }
               subLine++;
@@ -266,18 +302,20 @@ export class CustomTurtleEngine {
           continue;
         }
 
-        // Standard commands
-        parseSingleLine(rawLine, i + 1, parentContext);
+        // 7. Standard commands
+        parseSingleLine(rawLine, lineNum, parentContext);
         i++;
       }
       return i;
     };
 
     const parseSingleLine = (rawLine: string, lineNum: number, context: Record<string, any>) => {
-      const trimmed = rawLine.trim();
+      // Strip comments and trailing semicolons
+      const clean = rawLine.replace(/#.*$/, '').replace(/;+\s*$/, '').trim();
+      if (!clean) return;
 
       // print(...)
-      const printMatch = trimmed.match(/^print\((.*)\)$/);
+      const printMatch = clean.match(/^print\((.*)\)$/);
       if (printMatch) {
         const val = evalExpr(printMatch[1], context);
         commands.push({
@@ -285,113 +323,195 @@ export class CustomTurtleEngine {
           type: 'print',
           args: [String(val)],
           line: lineNum,
-          text: trimmed
+          text: rawLine.trim()
         });
         return;
       }
 
       // turtle.bgcolor(...) or turtle.Screen().bgcolor(...)
-      const bgMatch = trimmed.match(/^(?:turtle|turtle\.Screen\(\)|Screen\(\)|screen)\.bgcolor\((.*)\)$/);
+      const bgMatch = clean.match(/^(?:turtle|turtle\.Screen\(\)|Screen\(\)|screen)\.bgcolor\((.*)\)$/);
       if (bgMatch) {
+        if (!hasImport) {
+          throw new Error(`NameError on line ${lineNum}: name 'turtle' is not defined. You must 'import turtle' first!`);
+        }
         const color = evalExpr(bgMatch[1], context);
         commands.push({
           id: cmdId++,
           type: 'bgcolor',
           args: [color],
           line: lineNum,
-          text: trimmed
+          text: rawLine.trim()
         });
         return;
       }
 
-      // t.command(...)
-      const turtleMatch = trimmed.match(/^(?:t|turtle)\.([a-zA-Z_][a-zA-Z0-9_]*)(?:\((.*)\))?$/);
-      if (turtleMatch) {
-        const method = turtleMatch[1];
-        const rawArgs = turtleMatch[2] ? turtleMatch[2].split(',').map(s => evalExpr(s, context)) : [];
+      // Check turtle command patterns:
+      // Object style: t.forward(100), turtle.forward(100)
+      // Functional style: forward(100), hideturtle(), speed(10)
+      const cmdRegex = /^(?:([a-zA-Z_][a-zA-Z0-9_]*)\.)?([a-zA-Z_][a-zA-Z0-9_]*)(?:\((.*)\))?$/;
+      const match = clean.match(cmdRegex);
+
+      if (match) {
+        const target = match[1]; // e.g. "t", "turtle", or undefined
+        const method = match[2]; // e.g. "forward", "hideturtle", "speed"
+        const rawArgsStr = match[3] ?? '';
+        const rawArgs = rawArgsStr.length > 0 ? rawArgsStr.split(',').map(s => evalExpr(s, context)) : [];
+
+        // Check import requirement
+        if (target && !hasImport) {
+          throw new Error(`NameError on line ${lineNum}: name '${target}' is not defined. You must 'import turtle' first!`);
+        }
 
         switch (method) {
           case 'forward':
           case 'fd':
-            commands.push({ id: cmdId++, type: 'forward', args: [rawArgs[0] ?? 100], line: lineNum, text: trimmed });
-            break;
+            if (!hasImport) throw new Error(`NameError on line ${lineNum}: name 'forward' is not defined. Did you forget 'import turtle'?`);
+            commands.push({ id: cmdId++, type: 'forward', args: [rawArgs[0] ?? 100], line: lineNum, text: rawLine.trim() });
+            return;
+
           case 'backward':
           case 'bk':
           case 'back':
-            commands.push({ id: cmdId++, type: 'backward', args: [rawArgs[0] ?? 100], line: lineNum, text: trimmed });
-            break;
+            if (!hasImport) throw new Error(`NameError on line ${lineNum}: name 'backward' is not defined. Did you forget 'import turtle'?`);
+            commands.push({ id: cmdId++, type: 'backward', args: [rawArgs[0] ?? 100], line: lineNum, text: rawLine.trim() });
+            return;
+
           case 'left':
           case 'lt':
-            commands.push({ id: cmdId++, type: 'left', args: [rawArgs[0] ?? 90], line: lineNum, text: trimmed });
-            break;
+            if (!hasImport) throw new Error(`NameError on line ${lineNum}: name 'left' is not defined. Did you forget 'import turtle'?`);
+            commands.push({ id: cmdId++, type: 'left', args: [rawArgs[0] ?? 90], line: lineNum, text: rawLine.trim() });
+            return;
+
           case 'right':
           case 'rt':
-            commands.push({ id: cmdId++, type: 'right', args: [rawArgs[0] ?? 90], line: lineNum, text: trimmed });
-            break;
+            if (!hasImport) throw new Error(`NameError on line ${lineNum}: name 'right' is not defined. Did you forget 'import turtle'?`);
+            commands.push({ id: cmdId++, type: 'right', args: [rawArgs[0] ?? 90], line: lineNum, text: rawLine.trim() });
+            return;
+
           case 'goto':
           case 'setpos':
           case 'setposition':
-            commands.push({ id: cmdId++, type: 'goto', args: [rawArgs[0] ?? 0, rawArgs[1] ?? 0], line: lineNum, text: trimmed });
-            break;
+            if (!hasImport) throw new Error(`NameError on line ${lineNum}: name 'goto' is not defined. Did you forget 'import turtle'?`);
+            commands.push({ id: cmdId++, type: 'goto', args: [rawArgs[0] ?? 0, rawArgs[1] ?? 0], line: lineNum, text: rawLine.trim() });
+            return;
+
           case 'setx':
-            commands.push({ id: cmdId++, type: 'setx', args: [rawArgs[0] ?? 0], line: lineNum, text: trimmed });
-            break;
+            if (!hasImport) throw new Error(`NameError on line ${lineNum}: name 'setx' is not defined. Did you forget 'import turtle'?`);
+            commands.push({ id: cmdId++, type: 'setx', args: [rawArgs[0] ?? 0], line: lineNum, text: rawLine.trim() });
+            return;
+
           case 'sety':
-            commands.push({ id: cmdId++, type: 'sety', args: [rawArgs[0] ?? 0], line: lineNum, text: trimmed });
-            break;
+            if (!hasImport) throw new Error(`NameError on line ${lineNum}: name 'sety' is not defined. Did you forget 'import turtle'?`);
+            commands.push({ id: cmdId++, type: 'sety', args: [rawArgs[0] ?? 0], line: lineNum, text: rawLine.trim() });
+            return;
+
           case 'setheading':
           case 'seth':
-            commands.push({ id: cmdId++, type: 'setheading', args: [rawArgs[0] ?? 0], line: lineNum, text: trimmed });
-            break;
+            if (!hasImport) throw new Error(`NameError on line ${lineNum}: name 'setheading' is not defined. Did you forget 'import turtle'?`);
+            commands.push({ id: cmdId++, type: 'setheading', args: [rawArgs[0] ?? 0], line: lineNum, text: rawLine.trim() });
+            return;
+
           case 'circle':
-            commands.push({ id: cmdId++, type: 'circle', args: [rawArgs[0] ?? 50, rawArgs[1] ?? 360], line: lineNum, text: trimmed });
-            break;
+            if (!hasImport) throw new Error(`NameError on line ${lineNum}: name 'circle' is not defined. Did you forget 'import turtle'?`);
+            commands.push({ id: cmdId++, type: 'circle', args: [rawArgs[0] ?? 50, rawArgs[1] ?? 360], line: lineNum, text: rawLine.trim() });
+            return;
+
           case 'dot':
-            commands.push({ id: cmdId++, type: 'dot', args: [rawArgs[0] ?? 20, rawArgs[1]], line: lineNum, text: trimmed });
-            break;
+            if (!hasImport) throw new Error(`NameError on line ${lineNum}: name 'dot' is not defined. Did you forget 'import turtle'?`);
+            commands.push({ id: cmdId++, type: 'dot', args: [rawArgs[0] ?? 20, rawArgs[1]], line: lineNum, text: rawLine.trim() });
+            return;
+
           case 'stamp':
-            commands.push({ id: cmdId++, type: 'stamp', args: [], line: lineNum, text: trimmed });
-            break;
+            if (!hasImport) throw new Error(`NameError on line ${lineNum}: name 'stamp' is not defined. Did you forget 'import turtle'?`);
+            commands.push({ id: cmdId++, type: 'stamp', args: [], line: lineNum, text: rawLine.trim() });
+            return;
+
           case 'penup':
           case 'up':
-            commands.push({ id: cmdId++, type: 'penup', args: [], line: lineNum, text: trimmed });
-            break;
+            if (!hasImport) throw new Error(`NameError on line ${lineNum}: name 'penup' is not defined. Did you forget 'import turtle'?`);
+            commands.push({ id: cmdId++, type: 'penup', args: [], line: lineNum, text: rawLine.trim() });
+            return;
+
           case 'pendown':
           case 'down':
-            commands.push({ id: cmdId++, type: 'pendown', args: [], line: lineNum, text: trimmed });
-            break;
+            if (!hasImport) throw new Error(`NameError on line ${lineNum}: name 'pendown' is not defined. Did you forget 'import turtle'?`);
+            commands.push({ id: cmdId++, type: 'pendown', args: [], line: lineNum, text: rawLine.trim() });
+            return;
+
           case 'pensize':
           case 'width':
-            commands.push({ id: cmdId++, type: 'pensize', args: [rawArgs[0] ?? 2], line: lineNum, text: trimmed });
-            break;
+            if (!hasImport) throw new Error(`NameError on line ${lineNum}: name 'pensize' is not defined. Did you forget 'import turtle'?`);
+            commands.push({ id: cmdId++, type: 'pensize', args: [rawArgs[0] ?? 2], line: lineNum, text: rawLine.trim() });
+            return;
+
           case 'color':
-            commands.push({ id: cmdId++, type: 'color', args: rawArgs, line: lineNum, text: trimmed });
-            break;
+            if (!hasImport) throw new Error(`NameError on line ${lineNum}: name 'color' is not defined. Did you forget 'import turtle'?`);
+            commands.push({ id: cmdId++, type: 'color', args: rawArgs, line: lineNum, text: rawLine.trim() });
+            return;
+
           case 'pencolor':
-            commands.push({ id: cmdId++, type: 'pencolor', args: [rawArgs[0]], line: lineNum, text: trimmed });
-            break;
+            if (!hasImport) throw new Error(`NameError on line ${lineNum}: name 'pencolor' is not defined. Did you forget 'import turtle'?`);
+            commands.push({ id: cmdId++, type: 'pencolor', args: [rawArgs[0]], line: lineNum, text: rawLine.trim() });
+            return;
+
           case 'fillcolor':
-            commands.push({ id: cmdId++, type: 'fillcolor', args: [rawArgs[0]], line: lineNum, text: trimmed });
-            break;
+            if (!hasImport) throw new Error(`NameError on line ${lineNum}: name 'fillcolor' is not defined. Did you forget 'import turtle'?`);
+            commands.push({ id: cmdId++, type: 'fillcolor', args: [rawArgs[0]], line: lineNum, text: rawLine.trim() });
+            return;
+
           case 'begin_fill':
-            commands.push({ id: cmdId++, type: 'begin_fill', args: [], line: lineNum, text: trimmed });
-            break;
+            if (!hasImport) throw new Error(`NameError on line ${lineNum}: name 'begin_fill' is not defined. Did you forget 'import turtle'?`);
+            commands.push({ id: cmdId++, type: 'begin_fill', args: [], line: lineNum, text: rawLine.trim() });
+            return;
+
           case 'end_fill':
-            commands.push({ id: cmdId++, type: 'end_fill', args: [], line: lineNum, text: trimmed });
-            break;
+            if (!hasImport) throw new Error(`NameError on line ${lineNum}: name 'end_fill' is not defined. Did you forget 'import turtle'?`);
+            commands.push({ id: cmdId++, type: 'end_fill', args: [], line: lineNum, text: rawLine.trim() });
+            return;
+
           case 'speed':
-            commands.push({ id: cmdId++, type: 'speed', args: [rawArgs[0] ?? 5], line: lineNum, text: trimmed });
-            break;
+            if (!hasImport) throw new Error(`NameError on line ${lineNum}: name 'speed' is not defined. Did you forget 'import turtle'?`);
+            commands.push({ id: cmdId++, type: 'speed', args: [rawArgs[0] ?? 5], line: lineNum, text: rawLine.trim() });
+            return;
+
           case 'shape':
-            commands.push({ id: cmdId++, type: 'shape', args: [rawArgs[0] ?? 'turtle'], line: lineNum, text: trimmed });
-            break;
+            if (!hasImport) throw new Error(`NameError on line ${lineNum}: name 'shape' is not defined. Did you forget 'import turtle'?`);
+            commands.push({ id: cmdId++, type: 'shape', args: [rawArgs[0] ?? 'turtle'], line: lineNum, text: rawLine.trim() });
+            return;
+
+          case 'hideturtle':
+          case 'ht':
+            if (!hasImport) throw new Error(`NameError on line ${lineNum}: name 'hideturtle' is not defined. Did you forget 'import turtle'?`);
+            commands.push({ id: cmdId++, type: 'hideturtle', args: [], line: lineNum, text: rawLine.trim() });
+            return;
+
+          case 'showturtle':
+          case 'st':
+            if (!hasImport) throw new Error(`NameError on line ${lineNum}: name 'showturtle' is not defined. Did you forget 'import turtle'?`);
+            commands.push({ id: cmdId++, type: 'showturtle', args: [], line: lineNum, text: rawLine.trim() });
+            return;
+
           case 'clear':
-            commands.push({ id: cmdId++, type: 'clear', args: [], line: lineNum, text: trimmed });
-            break;
+            if (!hasImport) throw new Error(`NameError on line ${lineNum}: name 'clear' is not defined. Did you forget 'import turtle'?`);
+            commands.push({ id: cmdId++, type: 'clear', args: [], line: lineNum, text: rawLine.trim() });
+            return;
+
           case 'reset':
-            commands.push({ id: cmdId++, type: 'reset', args: [], line: lineNum, text: trimmed });
-            break;
+            if (!hasImport) throw new Error(`NameError on line ${lineNum}: name 'reset' is not defined. Did you forget 'import turtle'?`);
+            commands.push({ id: cmdId++, type: 'reset', args: [], line: lineNum, text: rawLine.trim() });
+            return;
+
+          case 'done':
+          case 'mainloop':
+            return;
         }
+      }
+
+      // If line is neither an assignment, control block, nor recognized command:
+      if (!hasImport) {
+        throw new Error(`NameError on line ${lineNum}: name '${clean}' is not defined. Did you mean 'import turtle'?`);
+      } else {
+        throw new Error(`SyntaxError on line ${lineNum}: statement '${clean}' is not recognized.`);
       }
     };
 
@@ -409,8 +529,9 @@ export class CustomTurtleEngine {
 
     sounds.playStart();
 
-    if (this.speedMultiplier >= 900) {
-      // Instant execution mode
+    // Check if initial command is speed(0) or user slider is instant
+    const initialSpeed = this.state.speed;
+    if (this.speedMultiplier >= 900 || initialSpeed === 0) {
       while (this.currentCommandIndex < this.commandQueue.length) {
         this.executeCommand(this.commandQueue[this.currentCommandIndex]);
         this.currentCommandIndex++;
@@ -487,12 +608,53 @@ export class CustomTurtleEngine {
       return;
     }
 
-    // Step commands per tick based on speed multiplier
-    const stepsThisTick = Math.max(1, Math.floor(this.speedMultiplier));
+    // Python Turtle speed handling:
+    // In Python turtle, 0 is fastest/instant (no delay).
+    // 1 is slowest, 10 is fast.
+    const pySpeed = this.state.speed !== undefined ? this.state.speed : 5;
+
+    if (this.speedMultiplier >= 900 || pySpeed === 0) {
+      while (this.currentCommandIndex < this.commandQueue.length) {
+        this.executeCommand(this.commandQueue[this.currentCommandIndex]);
+        this.currentCommandIndex++;
+      }
+      this.isRunning = false;
+      sounds.playFanfare();
+      if (this.onComplete) this.onComplete();
+      this.render();
+      return;
+    }
+
+    // Rate factor derived from Python speed (1 to 10)
+    // speed 1: 0.15x (very slow, great to see each turn)
+    // speed 2: 0.25x
+    // speed 3: 0.45x
+    // speed 4: 0.7x
+    // speed 5/6: 1.0x (normal)
+    // speed 7/8: 1.8x
+    // speed 9/10: 3.0x (fast)
+    let pyFactor = 1.0;
+    if (pySpeed <= 1) pyFactor = 0.15;
+    else if (pySpeed <= 2) pyFactor = 0.25;
+    else if (pySpeed <= 3) pyFactor = 0.45;
+    else if (pySpeed <= 4) pyFactor = 0.7;
+    else if (pySpeed <= 6) pyFactor = 1.0;
+    else if (pySpeed <= 8) pyFactor = 1.8;
+    else pyFactor = 3.0;
+
+    const effectiveSpeed = Math.max(0.1, this.speedMultiplier * pyFactor);
+
+    // Number of steps executed per tick based on combined speed
+    const stepsThisTick = Math.max(1, Math.floor(effectiveSpeed));
     for (let s = 0; s < stepsThisTick && this.currentCommandIndex < this.commandQueue.length; s++) {
       const cmd = this.commandQueue[this.currentCommandIndex];
       this.executeCommand(cmd);
       this.currentCommandIndex++;
+
+      // If command was speed(0), finish immediately next tick
+      if (cmd.type === 'speed' && Number(cmd.args[0]) === 0) {
+        break;
+      }
 
       if (this.onStepChange) {
         this.onStepChange(cmd, { ...this.state });
@@ -502,14 +664,14 @@ export class CustomTurtleEngine {
     this.render();
 
     // Delay between animation frames
-    let delay = 1000 / (60 * (this.speedMultiplier || 1));
-    if (this.speedMultiplier < 1) {
-      delay = 400 * (1 / this.speedMultiplier);
+    let delay = 1000 / (60 * effectiveSpeed);
+    if (effectiveSpeed < 1) {
+      delay = 350 * (1 / effectiveSpeed);
     }
 
     setTimeout(() => {
       this.animationFrameId = requestAnimationFrame(this.tick);
-    }, Math.min(delay, 200));
+    }, Math.min(Math.max(12, delay), 450));
   };
 
   private executeCommand(cmd: TurtleCommand) {
@@ -652,7 +814,6 @@ export class CustomTurtleEngine {
           color,
           shape: 'circle'
         });
-        // Stamp dot with dotSize
         if (this.ctx && this.canvas) {
           const originX = this.canvas.width / 2;
           const originY = this.canvas.height / 2;
@@ -721,6 +882,31 @@ export class CustomTurtleEngine {
         }
         this.state.isFilling = false;
         this.currentFillPoints = [];
+        break;
+
+      case 'speed': {
+        let sp = cmd.args[0];
+        if (typeof sp === 'string') {
+          const speedMap: Record<string, number> = {
+            fastest: 0,
+            fast: 10,
+            normal: 6,
+            slow: 3,
+            slowest: 1
+          };
+          sp = speedMap[sp.toLowerCase()] ?? Number(sp);
+        }
+        const speedVal = Number(sp);
+        this.state.speed = isNaN(speedVal) ? 5 : Math.max(0, Math.min(10, speedVal));
+        break;
+      }
+
+      case 'hideturtle':
+        this.state.visible = false;
+        break;
+
+      case 'showturtle':
+        this.state.visible = true;
         break;
 
       case 'bgcolor':
@@ -845,11 +1031,10 @@ export class CustomTurtleEngine {
       ctx.restore();
     });
 
-    // 6. Draw Current Active Turtle Avatar
+    // 6. Draw Current Active Turtle Avatar (if visible)
     if (this.state.visible) {
       ctx.save();
       ctx.translate(originX + this.state.x, originY - this.state.y);
-      // Invert angle rotation because Canvas Y is downwards while Cartesian is upwards
       ctx.rotate((-this.state.heading * Math.PI) / 180);
       this.drawTurtleAvatar(ctx, this.currentShape, this.state.penColor, 20);
       ctx.restore();
