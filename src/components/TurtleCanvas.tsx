@@ -5,10 +5,6 @@ import {
   StepForward, 
   Square, 
   Gauge, 
-  Compass, 
-  MapPin, 
-  PenTool, 
-  Download, 
   RotateCcw,
   Zap,
   Layers
@@ -30,7 +26,6 @@ interface TurtleCanvasProps {
   onSpeedChange: (speed: number) => void;
   currentShape: TurtleShape;
   onShapeChange: (shape: TurtleShape) => void;
-  onDownloadPNG: () => void;
   onClear: () => void;
   totalSteps: number;
   currentStep: number;
@@ -50,7 +45,6 @@ export const TurtleCanvas: React.FC<TurtleCanvasProps> = ({
   onSpeedChange,
   currentShape,
   onShapeChange,
-  onDownloadPNG,
   onClear,
   totalSteps,
   currentStep
@@ -99,81 +93,68 @@ export const TurtleCanvas: React.FC<TurtleCanvasProps> = ({
       ref={containerRef}
       className="w-full h-full relative flex flex-col bg-slate-900 border-l border-slate-800 overflow-hidden select-none"
     >
-      {/* Top Telemetry HUD Badge */}
-      <div className="absolute top-3 left-3 right-3 flex items-center justify-between gap-2 z-20 pointer-events-none">
-        <div className="flex flex-wrap items-center gap-1.5 bg-slate-950/85 backdrop-blur-md px-3 py-1.5 rounded-xl border border-slate-800 text-xs shadow-lg">
-          {/* Active Engine Indicator */}
-          <div className="flex items-center gap-1 font-semibold text-xs pr-1 border-r border-slate-700/60">
-            {engineMode === 'interactive' ? (
-              <span className="flex items-center gap-1 text-cyan-400">
-                <Zap className="w-3.5 h-3.5 fill-cyan-400/20" />
-                <span>Interactive</span>
-              </span>
-            ) : (
-              <span className="flex items-center gap-1 text-amber-400">
-                <Layers className="w-3.5 h-3.5" />
-                <span>Skulpt Python</span>
-              </span>
-            )}
-          </div>
+      {/* Top Compact Telemetry HUD & Clear Action */}
+      <div className="absolute top-2.5 left-2.5 right-2.5 flex items-center justify-between gap-2 z-20 pointer-events-none">
+        {/* Short, ultra-compact HUD */}
+        <div className="flex items-center gap-1.5 bg-slate-950/80 backdrop-blur-md px-2.5 py-1 rounded-lg border border-slate-800/80 text-[11px] font-mono shadow-sm">
+          {/* Active Engine */}
+          <span 
+            className={`font-sans font-bold flex items-center gap-1 text-[10px] uppercase tracking-wider pr-1.5 border-r border-slate-800 ${
+              engineMode === 'interactive' ? 'text-cyan-400' : 'text-amber-400'
+            }`}
+            title={`Active Engine: ${engineMode === 'interactive' ? 'Interactive 60 FPS' : 'Skulpt Python 3'}`}
+          >
+            {engineMode === 'interactive' ? <Zap className="w-3 h-3 fill-cyan-400/20" /> : <Layers className="w-3 h-3" />}
+            <span>{engineMode === 'interactive' ? 'Sim' : 'Skulpt'}</span>
+          </span>
 
           {/* Coordinates */}
-          <div className="flex items-center gap-1 text-slate-300">
-            <MapPin className="w-3.5 h-3.5 text-cyan-400" />
-            <span className="font-mono">
-              X: {Math.round(turtleState.x)}, Y: {Math.round(turtleState.y)}
-            </span>
-          </div>
+          <span className="text-slate-300" title="Coordinates (X, Y)">
+            ({Math.round(turtleState.x)}, {Math.round(turtleState.y)})
+          </span>
 
-          <span className="text-slate-700">|</span>
+          <span className="text-slate-700">•</span>
 
           {/* Heading Angle */}
-          <div className="flex items-center gap-1 text-slate-300">
-            <Compass className="w-3.5 h-3.5 text-amber-400" />
-            <span className="font-mono">{Math.round(turtleState.heading)}°</span>
-          </div>
+          <span className="text-amber-300/90" title="Heading Angle">
+            {Math.round(turtleState.heading)}°
+          </span>
 
-          <span className="text-slate-700">|</span>
+          <span className="text-slate-700">•</span>
 
-          {/* Pen State */}
-          <div className="flex items-center gap-1">
-            <PenTool className="w-3.5 h-3.5 text-purple-400" />
-            <span className={`font-medium ${turtleState.isPenDown ? 'text-emerald-400' : 'text-slate-400'}`}>
-              {turtleState.isPenDown ? 'Drawing' : 'Up'}
-            </span>
+          {/* Pen State Dot & Color */}
+          <span 
+            className="flex items-center gap-1"
+            title={`Pen: ${turtleState.isPenDown ? 'Down (Drawing)' : 'Up'} | Color: ${turtleState.penColor}`}
+          >
             <span 
-              className="w-2.5 h-2.5 rounded-full inline-block border border-white/20 ml-1"
+              className="w-2 h-2 rounded-full inline-block ring-1 ring-white/20"
               style={{ backgroundColor: turtleState.penColor }}
-              title={`Pen Color: ${turtleState.penColor}`}
             />
-          </div>
+            <span className={`text-[10px] ${turtleState.isPenDown ? 'text-emerald-400 font-medium' : 'text-slate-500'}`}>
+              {turtleState.isPenDown ? 'Pen' : 'Up'}
+            </span>
+          </span>
 
-          {/* Progress if running in interactive mode */}
+          {/* Step Counter if running */}
           {isRunning && engineMode === 'interactive' && totalSteps > 0 && (
             <>
-              <span className="text-slate-700">|</span>
-              <span className="text-cyan-400 font-mono text-[11px]">
-                Step {currentStep}/{totalSteps}
+              <span className="text-slate-700">•</span>
+              <span className="text-cyan-400 text-[10px]">
+                {currentStep}/{totalSteps}
               </span>
             </>
           )}
         </div>
 
-        {/* Quick Canvas Actions */}
+        {/* Quick Canvas Action */}
         <div className="flex items-center gap-1 pointer-events-auto">
           <button
             onClick={onClear}
-            className="p-1.5 rounded-lg bg-slate-950/80 hover:bg-slate-800 text-slate-400 hover:text-white border border-slate-800 backdrop-blur-md transition-colors"
+            className="p-1.5 rounded-lg bg-slate-950/80 hover:bg-slate-800 text-slate-400 hover:text-white border border-slate-800 backdrop-blur-md transition-colors shadow-sm"
             title="Clear Canvas"
           >
             <RotateCcw className="w-3.5 h-3.5" />
-          </button>
-          <button
-            onClick={onDownloadPNG}
-            className="p-1.5 rounded-lg bg-slate-950/80 hover:bg-slate-800 text-slate-400 hover:text-cyan-400 border border-slate-800 backdrop-blur-md transition-colors"
-            title="Download PNG Screenshot"
-          >
-            <Download className="w-3.5 h-3.5" />
           </button>
         </div>
       </div>

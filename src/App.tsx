@@ -7,7 +7,6 @@ import { CodeEditor } from './components/CodeEditor';
 import { TurtleCanvas } from './components/TurtleCanvas';
 import { ConsoleDrawer } from './components/ConsoleDrawer';
 import { CheatSheetModal } from './components/CheatSheetModal';
-import { ExportModal } from './components/ExportModal';
 import { CODE_TEMPLATES } from './constants/templates';
 import type { CodeTemplate, TurtleShape, TurtleState, NextSuggestion, SyntaxDiagnostic } from './types/turtle';
 import { turtleEngine } from './services/customTurtleEngine';
@@ -58,8 +57,6 @@ export function App() {
 
   // Modals
   const [isCheatSheetOpen, setIsCheatSheetOpen] = useState<boolean>(false);
-  const [isExportOpen, setIsExportOpen] = useState<boolean>(false);
-  const [exportedImage, setExportedImage] = useState<string | null>(null);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
@@ -283,21 +280,6 @@ export function App() {
     }
   };
 
-  // Export Drawing Screenshot
-  const handleOpenExport = () => {
-    if (engineMode === 'interactive') {
-      const imgData = turtleEngine.exportPNG();
-      setExportedImage(imgData);
-    } else {
-      // For Skulpt, export canvas from target
-      const skulptCanvas = document.querySelector('#skulpt-canvas-target canvas') as HTMLCanvasElement;
-      if (skulptCanvas) {
-        setExportedImage(skulptCanvas.toDataURL('image/png'));
-      }
-    }
-    setIsExportOpen(true);
-  };
-
   return (
     <div className="flex flex-col h-screen w-screen bg-slate-950 text-slate-100 overflow-hidden font-sans">
       {/* 1. Header Bar */}
@@ -315,7 +297,6 @@ export function App() {
         engineMode={engineMode}
         onToggleEngine={handleToggleEngine}
         onOpenCheatSheet={() => setIsCheatSheetOpen(true)}
-        onOpenExport={handleOpenExport}
       />
 
       {/* 2. Main Workspace (Split Code Editor + Canvas) */}
@@ -328,6 +309,7 @@ export function App() {
             diagnostics={diagnostics}
             onApplyFix={handleApplyFix}
             onQuickInsert={handleInsertCode}
+            onClearCode={() => setCode('')}
           />
 
           <ActionPalette onInsertSnippet={handleInsertCode} />
@@ -367,7 +349,6 @@ export function App() {
             onSpeedChange={setSpeedMultiplier}
             currentShape={currentShape}
             onShapeChange={setCurrentShape}
-            onDownloadPNG={handleOpenExport}
             onClear={handleReset}
             totalSteps={totalSteps}
             currentStep={currentStep}
@@ -380,14 +361,6 @@ export function App() {
         isOpen={isCheatSheetOpen}
         onClose={() => setIsCheatSheetOpen(false)}
         onInsertCode={handleInsertCode}
-      />
-
-      <ExportModal
-        isOpen={isExportOpen}
-        onClose={() => setIsExportOpen(false)}
-        imageDataUrl={exportedImage}
-        code={code}
-        projectTitle={currentTemplate.title}
       />
     </div>
   );

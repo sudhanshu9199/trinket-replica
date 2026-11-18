@@ -6,9 +6,8 @@ import {
   Grid, 
   Volume2, 
   VolumeX, 
-  Download, 
   BookOpen, 
-  Zap,
+  Zap, 
   Layers
 } from 'lucide-react';
 import { CODE_TEMPLATES } from '../constants/templates';
@@ -28,7 +27,6 @@ interface HeaderProps {
   engineMode: 'interactive' | 'skulpt';
   onToggleEngine: (mode: 'interactive' | 'skulpt') => void;
   onOpenCheatSheet: () => void;
-  onOpenExport: () => void;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -44,8 +42,7 @@ export const Header: React.FC<HeaderProps> = ({
   onToggleGrid,
   engineMode,
   onToggleEngine,
-  onOpenCheatSheet,
-  onOpenExport
+  onOpenCheatSheet
 }) => {
   return (
     <header className="h-16 border-b border-slate-800 bg-slate-900/90 backdrop-blur-md px-4 flex items-center justify-between sticky top-0 z-40 select-none">
@@ -194,16 +191,6 @@ export const Header: React.FC<HeaderProps> = ({
         >
           <BookOpen className="w-3.5 h-3.5 text-amber-400" />
           <span>Cheat Sheet</span>
-        </button>
-
-        {/* Export Drawing button */}
-        <button
-          onClick={onOpenExport}
-          className="flex items-center gap-1.5 bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-400 px-3 py-2 rounded-lg border border-cyan-500/30 text-xs font-medium transition-colors"
-          title="Export Drawing / Save"
-        >
-          <Download className="w-3.5 h-3.5" />
-          <span className="hidden md:inline">Export</span>
         </button>
       </div>
     </header>
