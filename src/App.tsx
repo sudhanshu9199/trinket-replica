@@ -17,7 +17,7 @@ import { sounds } from './services/soundEffects';
 export function App() {
   // Current active template & code
   const [currentTemplate, setCurrentTemplate] = useState<CodeTemplate>(CODE_TEMPLATES[0]);
-  const [code, setCode] = useState<string>(CODE_TEMPLATES[0].code);
+  const [code, setCode] = useState<string>('');
   const [cursorLine, setCursorLine] = useState<number>(1);
   const [highlightLine, setHighlightLine] = useState<number | undefined>(undefined);
 

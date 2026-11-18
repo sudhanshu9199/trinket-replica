@@ -2,6 +2,15 @@ import type { CodeTemplate } from '../types/turtle';
 
 export const CODE_TEMPLATES: CodeTemplate[] = [
   {
+    id: 'blank-canvas',
+    title: 'Empty Code Area',
+    difficulty: 'Beginner',
+    description: 'A fresh, empty code area ready for your custom Python Turtle code.',
+    icon: '✨',
+    tags: ['Blank', 'Scratch'],
+    code: ''
+  },
+  {
     id: 'rainbow-spiral',
     title: 'Neon Rainbow Spiral',
     difficulty: 'Beginner',
