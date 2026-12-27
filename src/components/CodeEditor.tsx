@@ -1,4 +1,4 @@
-import React, { useRef, useEffect } from 'react';
+import React, { useRef, useEffect, useState } from 'react';
 import Editor, { type OnMount } from '@monaco-editor/react';
 import type * as Monaco from 'monaco-editor';
 import { setupMonacoProviders } from '../services/suggestions';
@@ -21,6 +21,15 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({
   const editorRef = useRef<Monaco.editor.IStandaloneCodeEditor | null>(null);
   const monacoRef = useRef<typeof Monaco | null>(null);
   const decorationsRef = useRef<string[]>([]);
+  const [isMobile, setIsMobile] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerWidth < 768 : false
+  );
+
+  useEffect(() => {
+    const onResize = () => setIsMobile(window.innerWidth < 768);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
 
   const handleEditorDidMount: OnMount = (editor, monaco) => {
     editorRef.current = editor;
@@ -68,7 +77,7 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({
   }, [highlightLine]);
 
   return (
-    <div className="w-full h-full relative overflow-hidden bg-slate-950 flex flex-col">
+    <div className="w-full h-full min-h-[240px] relative overflow-hidden bg-slate-950 flex flex-col">
       <Editor
         height="100%"
         defaultLanguage="python"
@@ -77,22 +86,26 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({
         onChange={(value) => onChange(value || '')}
         onMount={handleEditorDidMount}
         options={{
-          fontSize: 14,
+          fontSize: isMobile ? 13 : 14,
           fontFamily: "'JetBrains Mono', 'Fira Code', monospace",
           fontLigatures: true,
-          lineHeight: 22,
+          lineHeight: isMobile ? 20 : 22,
           minimap: { enabled: false },
           scrollBeyondLastLine: false,
           automaticLayout: true,
           tabSize: 4,
           insertSpaces: true,
+          wordWrap: isMobile ? 'on' : 'off',
+          folding: !isMobile,
+          lineNumbersMinChars: isMobile ? 3 : 4,
+          glyphMargin: false,
           suggestOnTriggerCharacters: true,
           quickSuggestions: { other: true, comments: false, strings: true },
           wordBasedSuggestions: 'allDocuments',
           cursorBlinking: 'smooth',
           cursorSmoothCaretAnimation: 'on',
           smoothScrolling: true,
-          padding: { top: 12, bottom: 12 },
+          padding: { top: 10, bottom: 10 },
           lineNumbers: 'on',
           renderLineHighlight: 'all',
           bracketPairColorization: { enabled: true },

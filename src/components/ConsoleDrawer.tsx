@@ -17,22 +17,22 @@ export const ConsoleDrawer: React.FC<ConsoleDrawerProps> = ({
   onToggle
 }) => {
   return (
-    <div className="border-t border-slate-800 bg-slate-950 flex flex-col transition-all">
+    <div className="border-t border-slate-800 bg-slate-950 flex flex-col transition-all shrink-0">
       {/* Drawer Header */}
       <div 
         onClick={onToggle}
-        className="h-8 px-3 bg-slate-900/80 hover:bg-slate-900 border-b border-slate-800/80 flex items-center justify-between cursor-pointer select-none"
+        className="h-9 sm:h-8 px-3 bg-slate-900/80 hover:bg-slate-900 border-b border-slate-800/80 flex items-center justify-between cursor-pointer select-none"
       >
-        <div className="flex items-center gap-2 text-xs font-semibold text-slate-300">
-          <Terminal className="w-3.5 h-3.5 text-cyan-400" />
-          <span>Output & Terminal</span>
+        <div className="flex items-center gap-1.5 sm:gap-2 text-[11px] sm:text-xs font-semibold text-slate-300 min-w-0">
+          <Terminal className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+          <span className="truncate">Output & Terminal</span>
           {logs.length > 0 && (
-            <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-slate-800 text-slate-400 font-mono">
+            <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-slate-800 text-slate-400 font-mono shrink-0">
               {logs.length}
             </span>
           )}
           {error && (
-            <span className="flex items-center gap-1 text-[10px] px-1.5 py-0.2 rounded-full bg-rose-500/20 text-rose-400 font-medium">
+            <span className="flex items-center gap-1 text-[10px] px-1.5 py-0.2 rounded-full bg-rose-500/20 text-rose-400 font-medium shrink-0">
               <AlertTriangle className="w-3 h-3" />
               1 Error
             </span>

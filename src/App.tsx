@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import confetti from 'canvas-confetti';
+import { Code2, PlayCircle, Rows3 } from 'lucide-react';
 import { Header } from './components/Header';
 import { SuggestionBar } from './components/SuggestionBar';
 import { ActionPalette } from './components/ActionPalette';
@@ -58,7 +59,11 @@ export function App() {
   // Modals
   const [isCheatSheetOpen, setIsCheatSheetOpen] = useState<boolean>(false);
 
+  // Mobile portrait view mode ('split' shows vertical Code + Result stack)
+  const [mobileView, setMobileView] = useState<'split' | 'code' | 'result'>('split');
+
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const resultSectionRef = useRef<HTMLDivElement | null>(null);
 
   // Initialize Canvas for Interactive Engine
   useEffect(() => {
@@ -178,6 +183,17 @@ export function App() {
     setIsRunning(true);
     setIsPaused(false);
 
+    // On mobile, guide the user to see the result immediately
+    if (window.innerWidth < 768) {
+      if (mobileView === 'code') {
+        setMobileView('result');
+      } else if (mobileView === 'split') {
+        setTimeout(() => {
+          resultSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }, 120);
+      }
+    }
+
     if (engineMode === 'interactive') {
       try {
         turtleEngine.runCode(code);
@@ -287,7 +303,7 @@ export function App() {
   };
 
   return (
-    <div className="flex flex-col h-screen w-screen bg-slate-950 text-slate-100 overflow-hidden font-sans">
+    <div className="flex flex-col min-h-dvh md:h-dvh w-full bg-slate-950 text-slate-100 md:overflow-hidden font-sans">
       {/* 1. Header Bar */}
       <Header
         currentTemplate={currentTemplate}
@@ -305,10 +321,56 @@ export function App() {
         onOpenCheatSheet={() => setIsCheatSheetOpen(true)}
       />
 
-      {/* 2. Main Workspace (Split Code Editor + Canvas) */}
-      <div className="flex-1 flex flex-col md:flex-row min-h-0 overflow-hidden">
-        {/* Left Column: Smart Suggestion Bar + Interactive Palette + Monaco Code Editor + Output Drawer */}
-        <div className="w-full md:w-1/2 lg:w-7/12 flex flex-col min-h-0 border-r border-slate-800">
+      {/* Mobile View Switcher (vertical Split / Code / Result) */}
+      <div className="flex md:hidden items-center gap-1 px-3 py-1.5 bg-slate-900/95 border-b border-slate-800 shrink-0">
+        <button
+          onClick={() => setMobileView('split')}
+          className={`flex-1 flex items-center justify-center gap-1.5 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+            mobileView === 'split'
+              ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40'
+              : 'text-slate-400 hover:text-slate-200 border border-transparent'
+          }`}
+        >
+          <Rows3 className="w-3.5 h-3.5" />
+          <span>Split View</span>
+        </button>
+        <button
+          onClick={() => setMobileView('code')}
+          className={`flex-1 flex items-center justify-center gap-1.5 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+            mobileView === 'code'
+              ? 'bg-purple-500/20 text-purple-300 border border-purple-500/40'
+              : 'text-slate-400 hover:text-slate-200 border border-transparent'
+          }`}
+        >
+          <Code2 className="w-3.5 h-3.5" />
+          <span>Code</span>
+        </button>
+        <button
+          onClick={() => setMobileView('result')}
+          className={`flex-1 flex items-center justify-center gap-1.5 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+            mobileView === 'result'
+              ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
+              : 'text-slate-400 hover:text-slate-200 border border-transparent'
+          }`}
+        >
+          <PlayCircle className="w-3.5 h-3.5" />
+          <span>Result</span>
+          {(logs.length > 0 || error) && (
+            <span className={`w-2 h-2 rounded-full ${error ? 'bg-rose-400' : 'bg-emerald-400'}`} />
+          )}
+        </button>
+      </div>
+
+      {/* 2. Main Workspace (Vertical stack on Mobile / Split Side-by-Side on Desktop) */}
+      <div className="flex-1 flex flex-col md:flex-row min-h-0 md:overflow-hidden">
+        {/* Code Column: Smart Suggestion Bar + Interactive Palette + Monaco Code Editor + Output Drawer */}
+        <div
+          className={`${
+            mobileView === 'result' ? 'hidden md:flex' : 'flex'
+          } w-full md:w-1/2 lg:w-7/12 flex-col min-h-0 md:border-r border-slate-800 ${
+            mobileView === 'code' ? 'flex-1' : ''
+          }`}
+        >
           <SuggestionBar
             suggestion={suggestion}
             onApplySuggestion={handleApplySuggestion}
@@ -320,7 +382,13 @@ export function App() {
 
           <ActionPalette onInsertSnippet={handleInsertCode} />
 
-          <div className="flex-1 min-h-0 relative">
+          <div
+            className={`relative min-h-0 ${
+              mobileView === 'code'
+                ? 'flex-1 min-h-[300px]'
+                : 'h-[320px] sm:h-[360px] md:h-auto md:flex-1'
+            }`}
+          >
             <CodeEditor
               code={code}
               onChange={setCode}
@@ -339,8 +407,17 @@ export function App() {
           />
         </div>
 
-        {/* Right Column: Visual Turtle Animation Canvas & Telemetry HUD */}
-        <div className="w-full md:w-1/2 lg:w-5/12 flex flex-col min-h-0 relative">
+        {/* Result Column: Visual Turtle Animation Canvas & Telemetry HUD */}
+        <div
+          ref={resultSectionRef}
+          className={`${
+            mobileView === 'code' ? 'hidden md:flex' : 'flex'
+          } w-full md:w-1/2 lg:w-5/12 flex-col min-h-0 relative ${
+            mobileView === 'result'
+              ? 'flex-1 min-h-[420px]'
+              : 'h-[380px] sm:h-[440px] md:h-auto md:flex-1'
+          }`}
+        >
           <TurtleCanvas
             canvasRef={canvasRef}
             turtleState={turtleState}
@@ -359,6 +436,19 @@ export function App() {
             totalSteps={totalSteps}
             currentStep={currentStep}
           />
+
+          {/* Show console output under Result when mobile is in Result-only mode */}
+          {mobileView === 'result' && (
+            <div className="md:hidden shrink-0">
+              <ConsoleDrawer
+                logs={logs}
+                error={error}
+                onClearLogs={() => setLogs([])}
+                isOpen={isConsoleOpen}
+                onToggle={() => setIsConsoleOpen(!isConsoleOpen)}
+              />
+            </div>
+          )}
         </div>
       </div>
 

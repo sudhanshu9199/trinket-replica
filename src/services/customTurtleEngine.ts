@@ -199,11 +199,24 @@ export class CustomTurtleEngine {
     let hasImport = false;
     let fromImportAll = false;
     const turtleVarNames = new Set<string>(['turtle']);
+    const screenVarNames = new Set<string>(['screen', 'wn', 'scr']);
+    const MAX_WHILE_ITERATIONS = 1000;
+    const MAX_TOTAL_COMMANDS = 10000;
 
-    // Helper to evaluate simple expressions like (i * 3 + 5), colors[i % 6], etc.
+    const getVar = (name: string, context: Record<string, any>): any => {
+      if (Object.prototype.hasOwnProperty.call(context, name)) return context[name];
+      if (Object.prototype.hasOwnProperty.call(variables, name)) return variables[name];
+      return undefined;
+    };
+
+    // Helper to evaluate simple expressions like (i * 3 + 5), colors[i % 6], True/False, etc.
     const evalExpr = (expr: string, context: Record<string, any>): any => {
       const trimmed = expr.trim();
       if (!trimmed) return 0;
+
+      // Python booleans
+      if (trimmed === 'True') return true;
+      if (trimmed === 'False') return false;
 
       // String literal
       if ((trimmed.startsWith('"') && trimmed.endsWith('"')) || (trimmed.startsWith("'") && trimmed.endsWith("'"))) {
@@ -211,12 +224,12 @@ export class CustomTurtleEngine {
       }
 
       // Check context variable
-      if (context[trimmed] !== undefined) {
+      if (Object.prototype.hasOwnProperty.call(context, trimmed)) {
         return context[trimmed];
       }
 
       // Check program variable
-      if (variables[trimmed] !== undefined) {
+      if (Object.prototype.hasOwnProperty.call(variables, trimmed)) {
         return variables[trimmed];
       }
 
@@ -230,7 +243,7 @@ export class CustomTurtleEngine {
       if (arrayIndexMatch) {
         const arrName = arrayIndexMatch[1];
         const idxExpr = arrayIndexMatch[2];
-        const arr = context[arrName] !== undefined ? context[arrName] : variables[arrName];
+        const arr = getVar(arrName, context);
         if (Array.isArray(arr)) {
           const idx = Number(evalExpr(idxExpr, context));
           return arr[((idx % arr.length) + arr.length) % arr.length];
@@ -241,16 +254,25 @@ export class CustomTurtleEngine {
       const num = Number(trimmed);
       if (!isNaN(num)) return num;
 
-      // Safe arithmetic evaluation for standard loops
+      // Safe arithmetic & comparison evaluation for loops and conditions
       try {
-        let sanitized = trimmed;
-        for (const [k, v] of Object.entries({ ...variables, ...context })) {
-          if (typeof v === 'number') {
+        let sanitized = trimmed
+          .replace(/\bTrue\b/g, 'true')
+          .replace(/\bFalse\b/g, 'false')
+          .replace(/\band\b/g, '&&')
+          .replace(/\bor\b/g, '||')
+          .replace(/\bnot\s+/g, '!')
+          .replace(/\/\//g, '/');
+
+        const merged = { ...variables, ...context };
+        for (const [k, v] of Object.entries(merged)) {
+          if (typeof v === 'number' || typeof v === 'boolean') {
             const regex = new RegExp(`\\b${k}\\b`, 'g');
             sanitized = sanitized.replace(regex, String(v));
           }
         }
-        if (/^[0-9+\-*/%().\s]+$/.test(sanitized)) {
+        const strippedBooleans = sanitized.replace(/\b(?:true|false)\b/g, '');
+        if (/^[0-9+\-*/%().<>=!&|\s]+$/.test(strippedBooleans) && strippedBooleans.trim().length >= 0) {
           // eslint-disable-next-line no-eval
           return Function(`'use strict'; return (${sanitized})`)();
         }
@@ -261,10 +283,43 @@ export class CustomTurtleEngine {
       return trimmed;
     };
 
-    // Recursive line parser supporting loops
-    const parseBlock = (lineIdx: number, parentContext: Record<string, any> = {}): number => {
+    // Helper to evaluate a Python boolean condition (for while / if)
+    const evalCondition = (condStr: string, context: Record<string, any>): boolean => {
+      const result = evalExpr(condStr, context);
+      return Boolean(result);
+    };
+
+    // Recursive helper to find the end line index of an indented block
+    const findBlockEnd = (startIdx: number, headerIndent: number): number => {
+      let endIdx = startIdx;
+      while (endIdx < lines.length) {
+        const bodyRaw = lines[endIdx];
+        const bodyClean = cleanPythonLine(bodyRaw);
+        if (!bodyClean) {
+          endIdx++;
+          continue;
+        }
+        const bodyIndent = bodyRaw.search(/\S/);
+        if (bodyIndent <= headerIndent) {
+          break;
+        }
+        endIdx++;
+      }
+      return endIdx;
+    };
+
+    // Recursive line parser supporting for/while loops, nested blocks, and variable updates
+    const parseBlock = (
+      lineIdx: number,
+      endIdx: number = lines.length,
+      parentContext: Record<string, any> = {}
+    ): number => {
       let i = lineIdx;
-      while (i < lines.length) {
+      while (i < endIdx) {
+        if (commands.length >= MAX_TOTAL_COMMANDS) {
+          break;
+        }
+
         const rawLine = lines[i];
         const lineNum = i + 1;
         // Strip comments and trailing semicolons safely
@@ -303,8 +358,20 @@ export class CustomTurtleEngine {
           continue;
         }
 
+        // 2.5 Screen instantiation: screen = turtle.Screen()
+        const screenInitMatch = clean.match(/^([a-zA-Z_][a-zA-Z0-9_]*)\s*=\s*(?:turtle\.)?Screen\s*\(\)$/);
+        if (screenInitMatch) {
+          if (!hasImport) {
+            throw new Error(`NameError on line ${lineNum}: name 'turtle' is not defined. You must 'import turtle' first!`);
+          }
+          screenVarNames.add(screenInitMatch[1]);
+          variables[screenInitMatch[1]] = true;
+          i++;
+          continue;
+        }
+
         // 3. Turtle instantiation: t = turtle.Turtle() or t = turtle.Pen()
-        const turtleInitMatch = clean.match(/^([a-zA-Z_][a-zA-Z0-9_]*)\s*=\s*(?:turtle\.)?(?:Turtle|Pen)\(\)$/);
+        const turtleInitMatch = clean.match(/^([a-zA-Z_][a-zA-Z0-9_]*)\s*=\s*(?:turtle\.)?(?:Turtle|Pen)\s*\(\)$/);
         if (turtleInitMatch) {
           if (!hasImport) {
             throw new Error(`NameError on line ${lineNum}: name 'turtle' is not defined. You must 'import turtle' first!`);
@@ -331,16 +398,87 @@ export class CustomTurtleEngine {
           continue;
         }
 
-        // 5. Variable assignment: size = 100
-        const varMatch = clean.match(/^([a-zA-Z_][a-zA-Z0-9_]*)\s*=\s*(.+)$/);
-        if (varMatch && !clean.startsWith('for ') && !clean.startsWith('def ') && !clean.includes('(')) {
-          variables[varMatch[1]] = evalExpr(varMatch[2], parentContext);
+        // 4.5 Compound assignment: count -= 1, count += 2, size *= 1.5, etc.
+        const augAssignMatch = clean.match(/^([a-zA-Z_][a-zA-Z0-9_]*)\s*(\+=|-=|\*=|\/=|\/\/=|%=)\s*(.+)$/);
+        if (augAssignMatch) {
+          const varName = augAssignMatch[1];
+          const op = augAssignMatch[2];
+          const currentVal = Number(getVar(varName, parentContext) ?? 0);
+          const rhsVal = Number(evalExpr(augAssignMatch[3], parentContext));
+          let nextVal = currentVal;
+          if (op === '+=') nextVal = currentVal + rhsVal;
+          else if (op === '-=') nextVal = currentVal - rhsVal;
+          else if (op === '*=') nextVal = currentVal * rhsVal;
+          else if (op === '/=') nextVal = rhsVal !== 0 ? currentVal / rhsVal : currentVal;
+          else if (op === '//=') nextVal = rhsVal !== 0 ? Math.floor(currentVal / rhsVal) : currentVal;
+          else if (op === '%=') nextVal = rhsVal !== 0 ? currentVal % rhsVal : currentVal;
+          variables[varName] = nextVal;
+          if (Object.prototype.hasOwnProperty.call(parentContext, varName)) {
+            parentContext[varName] = nextVal;
+          }
           i++;
           continue;
         }
 
-        // 6. For loop parsing: for i in range(4): or for _ in range(36):
-        const forMatch = clean.match(/^for\s+([a-zA-Z_][a-zA-Z0-9_]*)\s+in\s+range\(([^)]+)\):$/);
+        // 5. Variable assignment: size = 100 or count = count - 1
+        const varMatch = clean.match(/^([a-zA-Z_][a-zA-Z0-9_]*)\s*=\s*(?!=)(.+)$/);
+        if (
+          varMatch &&
+          !clean.startsWith('for ') &&
+          !clean.startsWith('while ') &&
+          !clean.startsWith('if ') &&
+          !clean.startsWith('def ')
+        ) {
+          const varName = varMatch[1];
+          const val = evalExpr(varMatch[2], parentContext);
+          variables[varName] = val;
+          if (Object.prototype.hasOwnProperty.call(parentContext, varName)) {
+            parentContext[varName] = val;
+          }
+          i++;
+          continue;
+        }
+
+        // 5.5 If statement parsing (simple support inside loops/scripts)
+        const ifMatch = clean.match(/^if\s+(.+):\s*$/);
+        if (ifMatch) {
+          const condResult = evalCondition(ifMatch[1], parentContext);
+          const bodyLinesStart = i + 1;
+          const bodyLinesEnd = findBlockEnd(bodyLinesStart, currentIndent);
+          if (condResult) {
+            parseBlock(bodyLinesStart, bodyLinesEnd, parentContext);
+          }
+          i = bodyLinesEnd;
+          continue;
+        }
+
+        // 6. While loop parsing: while count > 0:
+        const whileMatch = clean.match(/^while\s+(.+):\s*$/);
+        if (whileMatch) {
+          const condExpr = whileMatch[1];
+          const bodyLinesStart = i + 1;
+          const bodyLinesEnd = findBlockEnd(bodyLinesStart, currentIndent);
+
+          let iterations = 0;
+          while (evalCondition(condExpr, parentContext)) {
+            if (iterations >= MAX_WHILE_ITERATIONS) {
+              throw new Error(
+                `InfiniteLoopError on line ${lineNum}: while loop exceeded ${MAX_WHILE_ITERATIONS} iterations. Make sure your loop variable changes so the condition becomes False!`
+              );
+            }
+            if (commands.length >= MAX_TOTAL_COMMANDS) {
+              break;
+            }
+            parseBlock(bodyLinesStart, bodyLinesEnd, parentContext);
+            iterations++;
+          }
+
+          i = bodyLinesEnd;
+          continue;
+        }
+
+        // 7. For loop parsing: for i in range(4): or for _ in range(36):
+        const forMatch = clean.match(/^for\s+([a-zA-Z_][a-zA-Z0-9_]*)\s+in\s+range\s*\(([^)]+)\)\s*:$/);
         if (forMatch) {
           const loopVar = forMatch[1];
           const rangeArgs = forMatch[2].split(',').map(s => Number(evalExpr(s, parentContext)));
@@ -359,44 +497,31 @@ export class CustomTurtleEngine {
             step = rangeArgs[2];
           }
 
-          end = Math.min(end, 200);
+          if (step === 0) {
+            throw new Error(`ValueError on line ${lineNum}: range() arg 3 must not be zero.`);
+          }
+          if (step > 0) {
+            end = Math.min(end, start + 500);
+          } else {
+            end = Math.max(end, start - 500);
+          }
 
           // Find loop body lines
           const bodyLinesStart = i + 1;
-          let bodyLinesEnd = bodyLinesStart;
-          while (bodyLinesEnd < lines.length) {
-            const bodyRaw = lines[bodyLinesEnd];
-            const bodyClean = cleanPythonLine(bodyRaw);
-            if (!bodyClean) {
-              bodyLinesEnd++;
-              continue;
-            }
-            const bodyIndent = bodyRaw.search(/\S/);
-            if (bodyIndent <= currentIndent) {
-              break;
-            }
-            bodyLinesEnd++;
-          }
+          const bodyLinesEnd = findBlockEnd(bodyLinesStart, currentIndent);
 
-          // Execute iterations into commands
+          // Execute iterations into commands (supports nested loops & assignments!)
           for (let val = start; step > 0 ? val < end : val > end; val += step) {
+            if (commands.length >= MAX_TOTAL_COMMANDS) break;
             const iterContext = { ...parentContext, [loopVar]: val };
-            let subLine = bodyLinesStart;
-            while (subLine < bodyLinesEnd) {
-              const bodyRaw = lines[subLine];
-              const bodyClean = cleanPythonLine(bodyRaw);
-              if (bodyClean) {
-                parseSingleLine(bodyRaw, subLine + 1, iterContext);
-              }
-              subLine++;
-            }
+            parseBlock(bodyLinesStart, bodyLinesEnd, iterContext);
           }
 
           i = bodyLinesEnd;
           continue;
         }
 
-        // 7. Standard commands
+        // 8. Standard commands
         parseSingleLine(rawLine, lineNum, parentContext);
         i++;
       }
@@ -408,27 +533,29 @@ export class CustomTurtleEngine {
       const clean = cleanPythonLine(rawLine);
       if (!clean) return;
 
-      // print(...)
-      const printMatch = clean.match(/^print\((.*)\)$/);
+      // print(...) or print (...)
+      const printMatch = clean.match(/^print\s*\((.*)\)$/);
       if (printMatch) {
-        const val = evalExpr(printMatch[1], context);
+        const args = printMatch[1].trim()
+          ? splitArguments(printMatch[1]).map(a => String(evalExpr(a, context)))
+          : [''];
         commands.push({
           id: cmdId++,
           type: 'print',
-          args: [String(val)],
+          args: [args.join(' ')],
           line: lineNum,
           text: rawLine.trim()
         });
         return;
       }
 
-      // turtle.bgcolor(...) or turtle.Screen().bgcolor(...)
-      const bgMatch = clean.match(/^(?:turtle|turtle\.Screen\(\)|Screen\(\)|screen)\.bgcolor\((.*)\)$/);
-      if (bgMatch) {
+      // turtle.bgcolor(...) or turtle.Screen().bgcolor(...) or screen.bgcolor(...)
+      const bgMatch = clean.match(/^(?:([a-zA-Z_][a-zA-Z0-9_]*)|turtle\.Screen\s*\(\)|Screen\s*\(\))\.bgcolor\s*\((.*)\)$/);
+      if (bgMatch && (!bgMatch[1] || bgMatch[1] === 'turtle' || screenVarNames.has(bgMatch[1]))) {
         if (!hasImport) {
           throw new Error(`NameError on line ${lineNum}: name 'turtle' is not defined. You must 'import turtle' first!`);
         }
-        const color = evalExpr(bgMatch[1], context);
+        const color = evalExpr(bgMatch[2], context);
         commands.push({
           id: cmdId++,
           type: 'bgcolor',
@@ -439,10 +566,10 @@ export class CustomTurtleEngine {
         return;
       }
 
-      // Check turtle command patterns:
-      // Object style: t.forward(100), turtle.forward(100)
+      // Check turtle command patterns (allow optional whitespace before '('):
+      // Object style: t.forward(100), turtle.forward (100), my_turtle.right(120)
       // Functional style: forward(100), hideturtle(), speed(10)
-      const cmdRegex = /^(?:([a-zA-Z_][a-zA-Z0-9_]*)\.)?([a-zA-Z_][a-zA-Z0-9_]*)(?:\((.*)\))?$/;
+      const cmdRegex = /^(?:([a-zA-Z_][a-zA-Z0-9_]*)\.)?([a-zA-Z_][a-zA-Z0-9_]*)(?:\s*\((.*)\))?$/;
       const match = clean.match(cmdRegex);
 
       if (match) {

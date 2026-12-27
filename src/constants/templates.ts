@@ -11,6 +11,117 @@ export const CODE_TEMPLATES: CodeTemplate[] = [
     code: ''
   },
   {
+    id: 'triangle-for-loop',
+    title: 'Triangle (For Loop)',
+    difficulty: 'Beginner',
+    description: 'Draw a triangle using a for loop repeating 3 times with 120° turns.',
+    icon: '🔺',
+    tags: ['For Loop', 'Triangle', 'Book'],
+    code: `# 🔺 Drawing a Triangle with a For Loop
+import turtle
+
+my_turtle = turtle.Turtle()
+
+for i in range(3):          # Repeat 3 times for a triangle
+    my_turtle.forward(100)  # Move forward by 100 units
+    my_turtle.right(120)    # Turn right by 120 degrees
+
+turtle.done()
+`
+  },
+  {
+    id: 'while-countdown',
+    title: 'Countdown (While Loop)',
+    difficulty: 'Beginner',
+    description: 'Use a while loop to count down until a condition becomes False.',
+    icon: '⏳',
+    tags: ['While Loop', 'Print', 'Book'],
+    code: `# ⏳ Counting Down with a While Loop
+count = 10
+while count > 0:
+    print (count)
+    count = count - 1  # Decrease the number by 1
+`
+  },
+  {
+    id: 'purple-spiral',
+    title: 'Purple Spiral (Program 1)',
+    difficulty: 'Beginner',
+    description: 'Draw a colourful spiral on a light blue background using a for loop.',
+    icon: '💜',
+    tags: ['Spiral', 'For Loop', 'Book'],
+    code: `# 💜 Program 1: Draw a Spiral
+import turtle
+
+# Set up the screen
+screen = turtle.Screen()
+screen.bgcolor("lightblue")  # Background colour
+
+# Set up the turtle
+my_turtle = turtle.Turtle()
+my_turtle.color("purple")    # Set pen colour
+
+# Draw a spiral
+for i in range(100):         # Loop 100 times
+    my_turtle.forward(i * 2) # Move forward by increasing distance
+    my_turtle.right(30)      # Turn right by 30 degrees
+
+# Finish the turtle graphics
+turtle.done()
+`
+  },
+  {
+    id: 'cyan-spiral-final',
+    title: 'Cyan Spiral (Final Code)',
+    difficulty: 'Beginner',
+    description: 'Adjusted 45° cyan spiral on a black background from Block 17.',
+    icon: '🌌',
+    tags: ['Spiral', 'Art', 'Book'],
+    code: `# 🌌 Block 17 Final Code: Adjusted Spiral
+import turtle
+
+# Set up the screen
+screen = turtle.Screen()
+screen.bgcolor("black")      # Background colour
+
+# Set up the turtle
+my_turtle = turtle.Turtle()
+my_turtle.color("cyan")      # Pen colour
+
+# Draw an adjusted spiral
+for i in range(150):         # Loop 150 times
+    my_turtle.forward(i * 3) # Move forward by increasing distance
+    my_turtle.right(45)      # Turn right by 45 degrees
+
+# Finish the turtle graphics
+turtle.done()
+`
+  },
+  {
+    id: 'mandala-diy',
+    title: 'Mandala Pattern (DIY)',
+    difficulty: 'Intermediate',
+    description: 'Draw a colourful mandala pattern using circles (36 × 10° = 360°).',
+    icon: '🪷',
+    tags: ['Mandala', 'Circles', 'Book'],
+    code: `# 🪷 Do It Yourself: Colourful Mandala Pattern
+import turtle
+
+screen = turtle.Screen()
+screen.bgcolor("white")
+
+my_turtle = turtle.Turtle()
+my_turtle.speed(0)
+my_turtle.color("red")
+
+for i in range(36):          # 36 * 10 = 360 degrees
+    my_turtle.circle(75)
+    my_turtle.right(10)
+
+turtle.done()
+`
+  },
+  {
     id: 'rainbow-spiral',
     title: 'Neon Rainbow Spiral',
     difficulty: 'Beginner',

@@ -65,14 +65,14 @@ export class SkulptRunner {
       __future__: Sk.python3
     });
 
-    // Auto calculate responsive dimensions
+    // Auto calculate responsive dimensions (supports narrow mobile portrait screens)
     let finalWidth = canvasWidth;
     let finalHeight = canvasHeight;
     if (container && container.parentElement) {
       const parentRect = container.parentElement.getBoundingClientRect();
-      if (parentRect.width > 200 && parentRect.height > 200) {
-        finalWidth = Math.min(600, Math.max(340, Math.floor(parentRect.width) - 48));
-        finalHeight = Math.min(500, Math.max(280, Math.floor(parentRect.height) - 48));
+      if (parentRect.width > 120 && parentRect.height > 120) {
+        finalWidth = Math.min(600, Math.max(220, Math.floor(parentRect.width) - 24));
+        finalHeight = Math.min(500, Math.max(220, Math.floor(parentRect.height) - 24));
       }
     }
 

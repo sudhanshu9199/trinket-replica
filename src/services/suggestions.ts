@@ -475,8 +475,9 @@ export function analyzePythonSyntax(code: string): SyntaxDiagnostic[] {
     });
   }
 
-  // Warning if import turtle is missing
-  if (!hasImport && code.trim().length > 10) {
+  // Warning if import turtle is missing (only when turtle commands are used)
+  const usesTurtleCommands = /\b(?:turtle|my_turtle|t)\s*\.\s*(?:forward|fd|backward|bk|back|left|lt|right|rt|circle|dot|color|pencolor|fillcolor|pensize|width|penup|up|pendown|down|goto|setpos|setposition|setx|sety|setheading|seth|home|begin_fill|end_fill|speed|shape|stamp|write|hideturtle|ht|showturtle|st|clear|reset|bgcolor|done|mainloop|Turtle|Screen)\b/.test(code);
+  if (!hasImport && usesTurtleCommands && code.trim().length > 10) {
     diagnostics.push({
       line: 1,
       message: 'Missing "import turtle" at the top of your program',
