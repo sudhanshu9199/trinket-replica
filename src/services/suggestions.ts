@@ -374,29 +374,46 @@ export function analyzePythonSyntax(code: string): SyntaxDiagnostic[] {
       });
     }
 
-    // 1. Missing Colon check for keywords
+    // Strip inline # comments (outside quotes) before structural checks
+    let codeWithoutComment = trimmed;
+    let inS = false;
+    let inD = false;
+    for (let ci = 0; ci < trimmed.length; ci++) {
+      const ch = trimmed[ci];
+      if (ch === "'" && !inD) inS = !inS;
+      else if (ch === '"' && !inS) inD = !inD;
+      else if (ch === '#' && !inS && !inD) {
+        codeWithoutComment = trimmed.slice(0, ci).trim();
+        break;
+      }
+    }
+
+    // 1. Missing Colon check for keywords (ignores trailing comments!)
     const controlKeywords = ['for ', 'while ', 'def ', 'if ', 'elif ', 'else'];
     for (const kw of controlKeywords) {
-      if (trimmed.startsWith(kw) && !trimmed.endsWith(':')) {
+      if (
+        (kw === 'else' ? codeWithoutComment === 'else' : codeWithoutComment.startsWith(kw)) &&
+        !codeWithoutComment.endsWith(':')
+      ) {
         diagnostics.push({
           line: lineNum,
-          message: `Missing colon (:) at end of "${trimmed}"`,
+          message: `Missing colon (:) at end of "${codeWithoutComment}"`,
           severity: 'error',
           suggestion: 'Python loops and conditionals require a colon (:) at the end of the line.',
-          replacement: lineText + ':'
+          replacement: lineText.replace(codeWithoutComment, codeWithoutComment + ':')
         });
       }
     }
 
-    // 2. Unbalanced brackets on this line
-    for (const char of trimmed) {
+    // 2. Unbalanced brackets on this line (code only)
+    for (const char of codeWithoutComment) {
       if (char === '(' || char === '[' || char === '{') openBrackets++;
       if (char === ')' || char === ']' || char === '}') openBrackets--;
     }
 
-    // 3. String quotes check
-    const singleQuotes = (trimmed.match(/'/g) || []).length;
-    const doubleQuotes = (trimmed.match(/"/g) || []).length;
+    // 3. String quotes check (code only)
+    const singleQuotes = (codeWithoutComment.match(/'/g) || []).length;
+    const doubleQuotes = (codeWithoutComment.match(/"/g) || []).length;
     if (singleQuotes % 2 !== 0 || doubleQuotes % 2 !== 0) {
       diagnostics.push({
         line: lineNum,
